@@ -90,18 +90,20 @@ return {
     'lukas-reineke/indent-blankline.nvim',
     dependencies = 'nvim-treesitter/nvim-treesitter',
     config = function()
-      -- IblIndent defaults to Whitespace; use the text color instead. ibl copies
-      -- IblIndent into its own char group, so setting it afterwards does nothing
-      -- -- HIGHLIGHT_SETUP fires just before that copy, on setup and ColorScheme.
+      -- Guides stay Whitespace-dim; only the cursor's scope takes the text color.
+      -- ibl copies IblScope into its own char group, so setting it afterwards does
+      -- nothing -- HIGHLIGHT_SETUP fires just before that copy, on setup and ColorScheme.
       local hooks = require('ibl.hooks')
       hooks.register(hooks.type.HIGHLIGHT_SETUP, function()
         local fg = _G.hiof('Normal', 'fg', 'gui')
-        if fg ~= '' then vim.api.nvim_set_hl(0, 'IblIndent', { fg = fg }) end
+        if fg ~= '' then vim.api.nvim_set_hl(0, 'IblScope', { fg = fg }) end
       end)
 
       require('ibl').setup({
         exclude = { filetypes = { 'help', 'neo-tree' } },
         indent = { char = '│' },
+        -- nix defaults stop at let/function, skipping attrsets and lists
+        scope = { include = { node_type = { nix = { 'attrset_expression', 'list_expression' } } } },
       });
     end,
     lazy = true,
