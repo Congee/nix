@@ -78,6 +78,7 @@
     "swiftdefaultappsprefpane"
     "zed"
     "moonlight"
+    "ungoogled-chromium"
   ];
   # This is painfully slow
   homebrew.masApps = if true then { } else {

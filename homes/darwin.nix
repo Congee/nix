@@ -116,7 +116,7 @@ in
   };
 
   programs.chromium.enable = true;
-  targets.darwin.defaults."com.google.Chrome".PasswordManagerEnabled = false;
+  targets.darwin.defaults."io.ungoogled-software.ungoogled-chromium".PasswordManagerEnabled = false;
   programs.chromium.commandLineArgs = [
     "--no-first-run"
     "--disable-sync"
@@ -125,7 +125,12 @@ in
   programs.chromium.extensions = [
     { id = "cjpalhdlnbpafiamejdnhcphjbkeiagm"; } # ublock origin
   ];
-  programs.chromium.package = pkgs.google-chrome;
+  # The ungoogled-chromium cask ships no CLI and nixpkgs' build is Linux-only;
+  # callPackage keeps the shim overridable so commandLineArgs still applies.
+  programs.chromium.package = pkgs.callPackage ({ writeShellScriptBin, commandLineArgs ? "" }:
+    writeShellScriptBin "chromium" ''
+      exec /Applications/Chromium.app/Contents/MacOS/Chromium ${commandLineArgs} "$@"
+    '') { };
 
   # Point oxker at OrbStack's docker socket. $HOME is kept literal (single-quoted
   # in the generated alias) so it resolves at runtime and the absolute home path
