@@ -33,6 +33,7 @@ in
     nur.llmster nur.rapid-mlx  # MLX (Apple-Silicon) tools; darwin-only, moved from common.nix
     pinentry_mac
     pngpaste  # darwin-only; was in common.nix but unavailable on linux
+    nur.siril # NUR build is aarch64-darwin only
     applesauce
     # (writeScriptBin "realpath" ''${coreutils}/bin/realpath "$@"'')
     swift-format
