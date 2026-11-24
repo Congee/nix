@@ -87,7 +87,8 @@ in
     capitaine-cursors
   ];
 
-  i18n.inputMethod.enabled = "fcitx5";
+  i18n.inputMethod.enable = true;
+  i18n.inputMethod.type = "fcitx5";
   i18n.inputMethod.fcitx5.addons = with pkgs; [
     # git clone --depth 1 https://github.com/gaboolic/rime-frost ~/.local/share/fcitx5/rime
     # rime-data # default for debugging
