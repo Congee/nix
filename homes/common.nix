@@ -138,7 +138,7 @@ in
     # racket
     python3 uv
     supabase-cli stripe-cli
-    nodejs pnpm bun
+    nodejs_latest (pnpm.override { nodejs-slim = nodejs-slim_latest; }) bun # pnpm bundles its own node
     claude-monitor
     nur.engram
     llm-agents.skills llm-agents.lean-ctx
