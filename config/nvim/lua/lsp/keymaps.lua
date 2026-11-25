@@ -86,7 +86,7 @@ vim.api.nvim_create_autocmd('LspAttach', {
     if client == nil then return end
 
     -- https://github.com/neovim/nvim-lspconfig/issues/2626#issuecomment-2117022664
-    if client.name == 'yamlls' and vim.bo.filetype == 'helm' then
+    if client.name == 'yamlls' and vim.bo[bufnr].filetype == 'helm' then
       return vim.lsp.buf_detach_client(bufnr, client.id);
     end
 
