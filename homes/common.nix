@@ -422,7 +422,7 @@ in
   # tmux new sessions do not source .zshrc which is for an _interactive_ shell.
   # .zprofile -> .zshrc -> .zlogin -> .zlogout, in that sourcing order
   home.file.".zlogin".source = ln ../config/.zlogin;
-  home.activation.fpath = lib.hm.dag.entryAfter ["wrieBoundary"] ''
+  home.activation.fpath = lib.hm.dag.entryAfter ["writeBoundary"] ''
     run mkdir -p ${config.xdg.dataHome}/zsh/site-functions
   '';
   xdg.dataFile."zsh/site-functions/_git-fixup".text = ''
@@ -471,7 +471,7 @@ in
   # site/ outranks the parser nvim bundles; `lua` is left out of
   # _G.treesitter_ft_mod, so :TSUpdate never overwrites this.
   xdg.dataFile."nvim/site/parser/lua.so".source = "${treeSitterLuaExt}/parser";
-  home.activation.nvim = lib.hm.dag.entryAfter ["wrieBoundary"] ''
+  home.activation.nvim = lib.hm.dag.entryAfter ["writeBoundary"] ''
     run ln -sf ${config.home.homeDirectory}/.nix/config/nvim ${config.xdg.configHome}/nvim;
   '';
 
