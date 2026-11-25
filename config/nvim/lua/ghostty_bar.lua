@@ -64,7 +64,11 @@ local function extract_components(ns_id, stl)
     local text = string.sub(str, seg_start, seg_end)
 
     if #text > 0 then
-      local group = vim.api.nvim_get_hl(ns_id, { name = hi.group, link = false })
+      -- stacked groups, highest priority last; unset attrs inherit from below
+      local group = {}
+      for _, name in ipairs(hi.groups) do
+        group = vim.tbl_extend('force', group, vim.api.nvim_get_hl(ns_id, { name = name, link = false }))
+      end
       local style = {}
       local fg = hl_to_hex(group)
       local bg = hl_bg_to_hex(group)
