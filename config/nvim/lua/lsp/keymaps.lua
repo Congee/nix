@@ -37,9 +37,6 @@ vim.api.nvim_create_autocmd('LspAttach', {
     vim.keymap.set('n', 'gI', picker.lsp_implementations, opts)
     vim.keymap.set('n', 'gr', picker.lsp_references, opts)
     vim.keymap.set('n', 'K', show_documentation, opts)
-    if vim.bo.filetype == 'rust' then
-      vim.keymap.set("n", "<space>", function() vim.cmd.RustLsp { 'hover', 'range' } end, opts)
-    end
     vim.keymap.set('n', '<leader>ac', vim.lsp.buf.code_action, opts)
     vim.keymap.set('n', '<leader>oi', function()
         vim.lsp.buf.code_action({
