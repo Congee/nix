@@ -1,5 +1,12 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface as Engine, Register, SessionRateLimit, SessionUsage } from 'claude-code'
+import type {
+  AgentRequest,
+  EngineInterface as Engine,
+  Register,
+  SessionPromptCache,
+  SessionRateLimit,
+  SessionUsage,
+} from 'claude-code'
 
 import type { Facts } from '../types'
 
@@ -170,6 +177,10 @@ let stamps = ''
 let gitRetryAt = 0
 let facting: Promise<void> | undefined
 let factsRetryAt = 0
+// Doubles while the breakdown fails, up to 5 minutes.
+let factsDelay = 5000
+// A forced breakdown failed: the window shown may be stale.
+let isStale = false
 
 // One at a time, in order: a breakdown can outlast a tick.
 function refreshFacts($: Engine, isForced = false): Promise<void> {
@@ -197,6 +208,8 @@ async function loadFacts($: Engine, isForced: boolean) {
   if (isForced || !isSame || window === undefined) {
     // Failing, the line still draws: the model id, and the model's window.
     const b = await $.session.usage({ breakdown: 'summary' }).then(u => u.context.breakdown, () => undefined)
+    isStale = b === undefined
+    if (b) factsDelay = 5000
     model = b?.modelLabel ?? model
     window = b?.rawMaxTokens ?? window
   }
@@ -268,11 +281,12 @@ async function tick($: Engine) {
   const t = await $.clock.now()
   await update($, now, () => t)
   const [cwd, modelId, f] = await Promise.all([$.session.cwd(), $.session.model(), read($, facts)])
-  // No window yet means a failed breakdown: retried, though not every tick.
-  const isRetry = f?.window === undefined && t >= factsRetryAt
+  // A failed breakdown is retried, though not every tick.
+  const isRetry = (f?.window === undefined || isStale) && t >= factsRetryAt
   if (!facting && (!f || f.cwd !== cwd || f.modelId !== modelId || isRetry)) {
-    factsRetryAt = t + 5000
-    refreshFacts($).catch(() => {})
+    factsRetryAt = t + factsDelay
+    if (isRetry) factsDelay = Math.min(factsDelay * 2, 300_000)
+    refreshFacts($, isStale).catch(() => {})
   }
   const s = await gitStamps($)
   if (s !== stamps) {
@@ -281,6 +295,18 @@ async function tick($: Engine) {
   }
   if ((isDirty && t >= gitRetryAt) || cwd !== gitCwd) await refreshGit($, cwd, t)
 }
+
+const TTL_MS = { '5m': 300_000, '1h': 3_600_000 } as const
+
+// An agent's cache, by its last request; none named reads cold.
+export function cacheOf(r: AgentRequest | undefined, now: number): SessionPromptCache {
+  if (!r?.cacheTtl) return { isWarm: false, ttl: '5m' }
+  const expiresAt = r.at + TTL_MS[r.cacheTtl]
+  return { isWarm: expiresAt > now, expiresAt, ttl: r.cacheTtl }
+}
+
+// The agent in view: StatusLine's props do not say, AbovePrompt's do.
+let viewed: string | undefined
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -321,6 +347,16 @@ export const register: Register = on => {
     return r
   })
 
+  // Draws no row; a switch of view runs it again. A draw may not write state.
+  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
+    // The status line is the terminal's: another surface's view is not its.
+    if (e.surface === 'terminal' && e.props.view.agentId !== viewed) {
+      viewed = e.props.view.agentId
+      $.ui.invalidate('ui.render')
+    }
+    return next(e)
+  })
+
   // Usage moved: redraw now, not at the next tick.
   on('session.measure', async ($, e, next) => {
     await update($, now, () => 0)
@@ -335,6 +371,10 @@ export const register: Register = on => {
       if (!f) return <Box />
       await read($, now)
       const [t, g, usage] = await Promise.all([$.clock.now(), read($, git), $.session.usage()])
+      // Viewing a subagent, its cache: the prompt's next Enter goes to it. None shown where main has none.
+      const isAgent = viewed !== undefined && usage.promptCache !== undefined
+      const agents = isAgent ? await $.agent.list().catch(() => []) : []
+      const promptCache = isAgent ? cacheOf(agents.find(a => a.id === viewed)?.lastRequest, t) : usage.promptCache
       const rows = layout({
         now: t,
         home: f.home,
@@ -343,7 +383,7 @@ export const register: Register = on => {
         model: f.model,
         effort: effortOf(e.props.text),
         window: f.window,
-        usage,
+        usage: { ...usage, promptCache },
       }).slice(0, e.props.maxRows)
       return (
         <Box flexDirection="column">

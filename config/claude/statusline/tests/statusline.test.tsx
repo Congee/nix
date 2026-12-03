@@ -1,7 +1,7 @@
-import type { CommandRunInput, On, SessionUsage, TurnCompleteInput } from 'claude-code'
+import type { AgentInfo, CommandRunInput, On, SessionUsage, TurnCompleteInput } from 'claude-code'
 import { type Engine, expect, mock, test } from 'claude-code/testing'
 
-import { CACHE_ICON, CONTEXT_ICON, bars, effortOf, fmt, layout, parseGit, shortPath } from '../hooks/register'
+import { CACHE_ICON, CONTEXT_ICON, bars, cacheOf, effortOf, fmt, layout, parseGit, shortPath } from '../hooks/register'
 
 const NOW = Date.parse('2026-12-02T12:00:00Z')
 
@@ -194,9 +194,9 @@ test('a breakdown that keeps failing is retried with a backoff', async ($, on) =
   })
   const clock = mock.clock(on, { now: NOW })
   await $.session.start({ cwd: '/r5', surface: 'terminal', isInteractive: true })
-  await clock.advance(10_000)
-  // At start, then at 1 s, 6 s.
-  expect(calls).toBe(3)
+  await clock.advance(40_000)
+  // At start, then at 1 s, 6 s, 16 s, 36 s.
+  expect(calls).toBe(5)
 })
 
 test('a slow breakdown runs one at a time and blocks nothing', async ($, on) => {
@@ -297,4 +297,131 @@ test('the last minute of the 5-hour window counts seconds', () => {
   const usage = { ...USAGE, rateLimits: [{ kind: 'five_hour', percentUsed: 10, resetsAt: new Date(NOW + 45_000).toISOString() }] }
   const rows = layout({ now: NOW, home: '', cwd: '/', git: '', model: 'M', usage: usage as unknown as SessionUsage })
   expect(rows[1]?.map(s => s.text).join('')).toMatch(/ 45s /)
+})
+
+test('an agent\'s cache counts from its last request', () => {
+  expect(cacheOf(undefined, NOW)).toEqual({ isWarm: false, ttl: '5m' })
+  expect(cacheOf({ at: NOW, model: 'm' }, NOW)).toEqual({ isWarm: false, ttl: '5m' })
+  expect(cacheOf({ at: NOW - 1000, model: 'm', cacheTtl: '1h' }, NOW)).toEqual({
+    isWarm: true,
+    expiresAt: NOW + 3_599_000,
+    ttl: '1h',
+  })
+})
+
+const band = (agentId?: string) => ({
+  hasSurvey: false,
+  isCollapsed: false,
+  isWorking: false,
+  maxRows: 10,
+  bodyColumns: 100,
+  scroll: { offset: 0, bodyRows: 10 },
+  view: agentId === undefined ? {} : { agentId },
+})
+
+// a1 last sent at NOW for an hour; a2 sent nothing cached. `w.usage` is the main conversation's.
+async function agents($: Engine, on: On) {
+  world(on, '/r9')
+  const w = { usage: USAGE as unknown as SessionUsage, isListFailing: false }
+  const list = [
+    { id: 'a1', lastRequest: { at: NOW, model: 'm', cacheTtl: '1h' } },
+    { id: 'a2', lastRequest: { at: NOW, model: 'm' } },
+  ] as unknown as AgentInfo[]
+  on('session.usage', (_, e) => ({ value: e.breakdown ? labeled() : w.usage }))
+  on('agent.list', () => {
+    if (w.isListFailing) throw new Error('list')
+    return { value: list }
+  })
+  const clock = mock.clock(on, { now: NOW })
+  await $.session.start({ cwd: '/r9', surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await mountLine($)
+  const above = await $.ui.mount({ plugin: 'statusline', component: 'AbovePrompt', surface: 'terminal', props: band('a1') })
+  const cache = async () => (await line(ui, /^Opus/))?.match(new RegExp(`${CACHE_ICON} (\\S+)`))?.[1]
+  return { w, clock, ui, above, cache }
+}
+
+test('the cache shown is the viewed agent\'s', async ($, on) => {
+  const { clock, ui, above, cache } = await agents($, on)
+  await clock.advance(1000)
+  expect(await cache()).toBe('59:59')
+
+  // A switch redraws at once.
+  await above.redraw(band())
+  expect(await cache()).toBe('1:34')
+  await above.redraw(band('a2'))
+  expect(await cache()).toBe('cold')
+  await above.redraw(band('gone'))
+  expect(await cache()).toBe('cold')
+  await above.unmount()
+  await ui.unmount()
+})
+
+test('another surface\'s view leaves the terminal\'s', async ($, on) => {
+  const { clock, cache } = await agents($, on)
+  const desk = await $.ui.mount({ plugin: 'statusline', component: 'AbovePrompt', surface: 'desktop', props: band() })
+  await clock.advance(1000)
+  expect(await cache()).toBe('59:59')
+  await desk.unmount()
+})
+
+test('a failed agent list still draws the line', async ($, on) => {
+  const { w, clock, cache } = await agents($, on)
+  w.isListFailing = true
+  await clock.advance(1000)
+  expect(await cache()).toBe('cold')
+})
+
+test('no cache item for an agent where main has none', async ($, on) => {
+  const { w, clock, cache } = await agents($, on)
+  w.usage = { ...w.usage, promptCache: undefined }
+  await clock.advance(1000)
+  expect(await cache()).toBeUndefined()
+})
+
+test('a failed forced breakdown is retried', async ($, on) => {
+  world(on, '/r10')
+  let window = 200_000
+  let fails = 0
+  on('session.usage', (_, e) => {
+    if (e.breakdown && fails-- > 0) throw new Error('breakdown')
+    return { value: e.breakdown ? labeled(window) : (USAGE as unknown as SessionUsage) }
+  })
+  on('command.run', () => ({ text: '' }))
+  const clock = mock.clock(on, { now: NOW })
+  await $.session.start({ cwd: '/r10', surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const ui = await mountLine($)
+  expect(await line(ui, /^Opus/)).toMatch(/123k\/200k$/)
+  window = 400_000
+  fails = 1
+  await $.command.run({ command: 'autocompact', args: '400k' } as unknown as CommandRunInput)
+  await clock.settle()
+  expect(await line(ui, /^Opus/)).toMatch(/123k\/200k$/)
+  await clock.advance(1000)
+  expect(await line(ui, /^Opus/)).toMatch(/123k\/400k$/)
+  await ui.unmount()
+})
+
+test('a breakdown that recovers retries soon again', async ($, on) => {
+  world(on, '/r11')
+  let calls = 0
+  let fails = 2
+  on('session.usage', (_, e) => {
+    if (!e.breakdown) return { value: USAGE as unknown as SessionUsage }
+    calls++
+    if (fails-- > 0) throw new Error('breakdown')
+    return { value: labeled() }
+  })
+  on('command.run', () => ({ text: '' }))
+  const clock = mock.clock(on, { now: NOW })
+  await $.session.start({ cwd: '/r11', surface: 'terminal', isInteractive: true })
+  // Fails at start and 1 s; holds at 6 s.
+  await clock.advance(7000)
+  expect(calls).toBe(3)
+  fails = 2
+  await $.command.run({ command: 'autocompact', args: '400k' } as unknown as CommandRunInput)
+  // Fails at 7 s and 16 s, then 5 s on, not 20.
+  await clock.advance(18_000)
+  expect(calls).toBe(6)
 })
