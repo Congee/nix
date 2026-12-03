@@ -1,0 +1,6 @@
+{
+  "name": "statusline",
+  "version": "0.1.0",
+  "description": "Path, git, model, context and live session and prompt-cache timers",
+  "types": "./types/index.d.ts"
+}

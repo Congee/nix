@@ -3,6 +3,7 @@
 let
   ln = config.lib.file.mkOutOfStoreSymlink;
   nur = pkgs.nur.repos.congee;
+
   # The stock lua grammar can't parse the v2.1 syntax extensions, and one ERROR
   # node costs highlighting for the rest of the file. Same v0.5.0 nvim bundles;
   # queries live in config/nvim/queries/lua.
@@ -124,6 +125,7 @@ in
     moreutils # sponge
     up
     jo
+    jq
     jiq
     yq
     tree
@@ -282,7 +284,16 @@ in
   programs.claude-code = {
     enable = true;
     package = lib.mkDefault pkgs.llm-agents.claude-code;
+    # Writable, so /config and permission prompts can still save to it.
+    mutableSettings = true;
+    # Echoes the engine's JSON to the statusline mod, for effort and thinking.
+    settings.statusLine = {
+      type = "command";
+      command = "cat";
+    };
   };
+  # One link: programs.claude-code.plugins links each file, breaking the mod's types.
+  home.file."${config.programs.claude-code.configDir}/skills/statusline".source = ../config/claude/statusline;
 
   # Follows programs.chromium, so the launched browser carries its flags.
   home.file.".agent-browser/config.json" = lib.mkIf config.programs.chromium.enable {
