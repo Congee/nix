@@ -19,13 +19,17 @@ export type Shown = { text: string; note?: string }
 export const clean = (text: string) =>
   text.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '')
 
+const isHigh = (c: number) => c >= 0xd800 && c <= 0xdbff
+
 export function fit(raw: string, size: number): Shown {
   if (raw.includes('\0')) return { text: '', note: 'Binary file.' }
   const text = clean(raw)
   if (text === '') return { text, note: 'Empty file.' }
   if (text.length <= MAX_CHARS && size <= MAX_BYTES) return { text }
-  const head = text.slice(0, MAX_CHARS)
-  const cut = head.slice(0, Math.max(head.lastIndexOf('\n'), 0)) || head
+  const nl = text.lastIndexOf('\n', MAX_CHARS)
+  // A cut between the halves of a surrogate pair would leave a lone one.
+  const end = isHigh(text.charCodeAt(MAX_CHARS - 1)) ? MAX_CHARS - 1 : MAX_CHARS
+  const cut = text.slice(0, nl > 0 ? nl : end)
   const lines = cut.split('\n').length
   return { text: cut, note: `First ${lines} lines of ${Math.round(size / 1024)} KiB.` }
 }
@@ -35,8 +39,14 @@ export function resolvePath(arg: string, cwd: string, home: string | undefined):
   const at = arg.replace(/^@/, '')
   const quoted = at.match(/^(["'])(.*)\1$/)
   const p = quoted ? (quoted[2] ?? '') : at.replace(/\\(.)/g, '$1')
-  if (home !== undefined && (p === '~' || p.startsWith('~/'))) return home + p.slice(1)
-  return p.startsWith('/') ? p : `${cwd.replace(/\/$/, '')}/${p}`
+  const full = home !== undefined && (p === '~' || p.startsWith('~/')) ? home + p.slice(1) : p.startsWith('/') ? p : `${cwd}/${p}`
+  return normalize(full)
+}
+
+// Only `.` and repeated `/` go: the OS reads `..` after a link, and `a.ts/` is not `a.ts`.
+function normalize(path: string): string {
+  const out = path.split('/').filter(seg => seg !== '' && seg !== '.')
+  return `/${out.join('/')}${out.length > 0 && path.endsWith('/') ? '/' : ''}`
 }
 
 const PLAN_MODE = /^plan_mode(_reentry|_exit)?$/
@@ -91,6 +101,14 @@ function findPlan($: Engine): Promise<void> {
   return scanning
 }
 
+// Front matter is `---` on the file's first line to the next `---` line.
+export function splitFrontMatter(text: string): { fm?: string; body: string } {
+  const m = text.match(/^\uFEFF?---[ \t]*\n(?:[\s\S]*?\n)?---[ \t]*(?:\n|$)/)
+  return m ? { fm: m[0].replace(/^\uFEFF/, '').replace(/\n$/, ''), body: text.slice(m[0].length) } : { body: text }
+}
+
+const isMarkdown = (path: string) => /\.(md|markdown)$/i.test(path)
+
 const keyOf = (s: { kind: string; mtimeMs: number; size: number } | undefined) =>
   s ? `${s.kind}:${s.mtimeMs}:${s.size}` : ''
 
@@ -108,14 +126,16 @@ async function load($: Engine, pane: string, path: string, missing: string): Pro
   else {
     const raw = await $.fs.read(path, { length: MAX_BYTES }).catch(() => undefined)
     shown = raw === undefined ? { text: '', note: `Could not read ${path}` } : fit(raw, s.size)
-    // A failed read keeps no key, so it is tried again: a `chmod` moves no mtime.
-    if (raw === undefined) key = ''
+    // A failed read keeps no real key, so it is tried again: a `chmod` moves no mtime.
+    if (raw === undefined) key = 'unreadable'
   }
   drawn.set(pane, { path, key, shown })
   return shown
 }
 
 let following: { cancel: () => void } | undefined
+// Bumped per open: a tick that began before it must not stop the follower.
+let opens = 0
 
 function startFollowing($: Engine) {
   following ??= $.clock.every(1000, () => {
@@ -124,8 +144,10 @@ function startFollowing($: Engine) {
 }
 
 async function follow($: Engine) {
+  const seen = opens
   const open = new Set((await $.ui.panes()).map(p => p.id))
   if (!open.has(PANES.plan) && !open.has(PANES.file)) {
+    if (seen !== opens) return
     following?.cancel()
     following = undefined
     return
@@ -156,10 +178,14 @@ const said = (opened: UiOpenResult, text: string) =>
 // What a bare `/view` brings back: the panes it last closed, or the last opened.
 let recent: string[] = []
 
-function open($: Engine, id: string, title: string) {
+async function open($: Engine, id: string, title: string) {
   startFollowing($)
   recent = [...recent.filter(r => r !== id), id]
-  return $.ui.open({ id, title })
+  const opened = await $.ui.open({ id, title })
+  // A tick that listed panes before this landed must not stop the follower.
+  opens++
+  startFollowing($)
+  return opened
 }
 
 function openPlan($: Engine) {
@@ -194,12 +220,13 @@ export const register: Register = on => {
     if (arg === 'off' || (!arg && held.length > 0)) return hide($, held.map(p => p.id))
     if (!arg && recent.length > 0) {
       const path = await read($, file)
-      let opened: UiOpenResult = { isPlaced: true }
+      const waits: string[] = []
       for (const id of recent) {
-        if (id === PANES.plan) opened = await openPlan($)
-        else if (path) opened = await openFile($, path)
+        const opened = id === PANES.plan ? await openPlan($) : path ? await openFile($, path) : undefined
+        if (opened && !opened.isPlaced) waits.push(opened.reason)
       }
-      return said(opened, 'View reopened.')
+      const why = [...new Set(waits)].join('; ')
+      return reply(why ? `View reopened. Waiting: ${why}` : 'View reopened.')
     }
     if (!arg || arg === 'plan') {
       if (isShown(PANES.plan)) return hide($, [PANES.plan])
@@ -207,10 +234,14 @@ export const register: Register = on => {
     }
     const [cwd, home] = await Promise.all([$.session.cwd(), $.env.get('HOME')])
     const path = resolvePath(arg, cwd, home)
-    const s = await $.fs.stat(path).catch(() => undefined)
+    const s = await $.fs.stat(path, { resolve: true }).catch(() => undefined)
     // A pane's title and drawing refuse control characters.
     if (s?.kind !== 'file' || /[\x00-\x1f\x7f-\x9f]/.test(path)) return reply(`Not a file: ${clean(arg)}`)
-    if (isShown(PANES.file) && (await read($, file)) === path) return hide($, [PANES.file])
+    if (isShown(PANES.file)) {
+      const viewing = await read($, file)
+      const real = viewing ? (await $.fs.stat(viewing, { resolve: true }).catch(() => undefined))?.realPath : undefined
+      if (real !== undefined && real === s.realPath) return hide($, [PANES.file])
+    }
     await update($, file, () => path)
     return said(await openFile($, path), `Viewing ${arg}.`)
   })
@@ -234,16 +265,19 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANES.file }, async ($, e) => {
-    const { Box, Text, Code } = $.ui.resolve(e)
+    const { Box, Text, Code, Markdown } = $.ui.resolve(e)
     try {
       await read($, stamp)
       const path = await read($, file)
       if (!path) return <Text dimColor>{USAGE}</Text>
       const shown = await load($, PANES.file, path, `No file at ${path}`)
+      const md = isMarkdown(path) && shown.text !== '' ? splitFrontMatter(shown.text) : undefined
       return (
         <Box flexDirection="column">
           <Text dimColor wrap="truncate-start">{path}</Text>
-          {shown.text !== '' && <Code source={shown.text} path={path} startLine={1} />}
+          {md && md.fm !== undefined && <Code source={md.fm} language="yaml" />}
+          {md && md.body.trim() !== '' && <Markdown text={md.body} />}
+          {!md && shown.text !== '' && <Code source={shown.text} path={path} startLine={1} />}
           {shown.note && <Text dimColor>{shown.note}</Text>}
         </Box>
       )
