@@ -292,8 +292,9 @@ in
       command = "cat";
     };
   };
-  # One link: programs.claude-code.plugins links each file, breaking the mod's types.
+  # One link each: programs.claude-code.plugins links each file, breaking the mod's types.
   home.file."${config.programs.claude-code.configDir}/skills/statusline".source = ../config/claude/statusline;
+  home.file."${config.programs.claude-code.configDir}/skills/view".source = ../config/claude/view;
 
   # Follows programs.chromium, so the launched browser carries its flags.
   home.file.".agent-browser/config.json" = lib.mkIf config.programs.chromium.enable {

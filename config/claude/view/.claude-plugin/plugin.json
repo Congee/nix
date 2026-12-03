@@ -1,0 +1,6 @@
+{
+  "name": "view",
+  "version": "0.1.0",
+  "description": "/view [plan | off | <file>]: toggles the session's plan, or a file, in a pane that follows its edits",
+  "types": "./types/index.d.ts"
+}
