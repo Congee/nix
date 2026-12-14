@@ -5,6 +5,8 @@ let
 
 in
 {
+  imports = [ ./paseo.nix ];
+
   home.enableNixpkgsReleaseCheck = false;
   home.packages = with pkgs; [
 
