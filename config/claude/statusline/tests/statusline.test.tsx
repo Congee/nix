@@ -77,6 +77,18 @@ test('draws two bars in one row', () => {
   ])
 })
 
+test('any use shows one cell, none shows none', () => {
+  expect(bars(0.04, 0, 'cyan', 'white', 8)).toEqual([
+    { text: '▀', color: 'cyan', bg: 'gray' },
+    { text: '▀▀▀▀▀▀▀', color: 'gray', bg: 'gray' },
+  ])
+  // Only a spent window fills the bar.
+  expect(bars(0.94, 1, 'cyan', 'white', 8)).toEqual([
+    { text: '▀▀▀▀▀▀▀', color: 'cyan', bg: 'white' },
+    { text: '▀', color: 'gray', bg: 'white' },
+  ])
+})
+
 test('a cold cache and no limits yet', () => {
   const rows = layout({
     now: NOW,
@@ -99,7 +111,7 @@ const labeled = (rawMaxTokens = 200_000) =>
 
 // `cwd`, the model, and a git that is a repo once `repo.dirs` is set.
 function world(on: On, cwd: string) {
-  const repo = { dirs: '', status: '# branch.oid abc\n# branch.head master\n', runs: 0, fails: 0 }
+  const repo = { dirs: '', status: '# branch.oid abc\n# branch.head master\n', runs: 0, fails: 0, revFails: 0 }
   const mtimes: Record<string, number> = {}
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: cwd }))
@@ -109,6 +121,7 @@ function world(on: On, cwd: string) {
     const isStatus = e.argv.includes('status')
     if (isStatus) repo.runs++
     if (isStatus && repo.fails-- > 0) throw new Error('timed out')
+    if (!isStatus && repo.revFails-- > 0) throw new Error('timed out')
     const ok = { exitCode: 0, stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
     if (!repo.dirs) return { value: { ...ok, exitCode: 128, stdout: '' } }
     return { value: { ...ok, stdout: isStatus ? repo.status : `${repo.dirs}\n` } }
@@ -278,6 +291,23 @@ test('a failed git status is retried with a backoff', async ($, on) => {
   await ui.unmount()
 })
 
+test('a failed repo lookup is retried after a delay, not taken for no repo', async ($, on) => {
+  const { repo } = world(on, '/r12')
+  repo.dirs = '/r12/.git\n/r12/.git'
+  repo.revFails = 1
+  on('session.usage', () => ({ value: USAGE as unknown as SessionUsage }))
+  const clock = mock.clock(on, { now: NOW })
+  await $.session.start({ cwd: '/r12', surface: 'terminal', isInteractive: true })
+  await clock.advance(1000)
+  const ui = await mountLine($)
+  expect(await line(ui, /^\/r12/)).toBe('/r12')
+  await clock.advance(3000)
+  expect(repo.runs).toBe(0)
+  await clock.advance(2000)
+  expect(await line(ui, /^\/r12/)).toBe('/r12 [master]')
+  await ui.unmount()
+})
+
 test('a push from outside refreshes git', async ($, on) => {
   const { repo, mtimes } = world(on, '/r4/wt')
   repo.dirs = '/r4/.git/worktrees/wt\n/r4/.git'
@@ -352,7 +382,7 @@ test('the cache shown is the viewed agent\'s', async ($, on) => {
   await above.redraw(band('a2'))
   expect(await cache()).toBe('cold')
   await above.redraw(band('gone'))
-  expect(await cache()).toBe('cold')
+  expect(await cache()).toBeUndefined()
   await above.unmount()
   await ui.unmount()
 })
@@ -369,7 +399,7 @@ test('a failed agent list still draws the line', async ($, on) => {
   const { w, clock, cache } = await agents($, on)
   w.isListFailing = true
   await clock.advance(1000)
-  expect(await cache()).toBe('cold')
+  expect(await cache()).toBeUndefined()
 })
 
 test('no cache item for an agent where main has none', async ($, on) => {
@@ -421,7 +451,7 @@ test('a breakdown that recovers retries soon again', async ($, on) => {
   expect(calls).toBe(3)
   fails = 2
   await $.command.run({ command: 'autocompact', args: '400k' } as unknown as CommandRunInput)
-  // Fails at 7 s and 16 s, then 5 s on, not 20.
-  await clock.advance(18_000)
+  // Fails at 7 s and 8 s, as no deadline is left from before; holds at 13 s.
+  await clock.advance(7000)
   expect(calls).toBe(6)
 })

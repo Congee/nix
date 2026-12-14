@@ -57,7 +57,11 @@ const usedOf = (r: SessionRateLimit | undefined, now: number) =>
 
 // Two bars in one row: a ▀'s color is its top half, its background the bottom.
 export function bars(top: number, bottom: number, topColor: string, bottomColor: string, cells = 8): Row {
-  const n = (r: number) => Math.round(Math.min(Math.max(r, 0), 1) * cells)
+  // Any use fills a cell, and only a spent window fills them all.
+  const n = (r: number) => {
+    const c = Math.min(Math.max(r, 0), 1) * cells
+    return c >= cells ? cells : c > 0 ? Math.min(cells - 1, Math.max(1, Math.round(c))) : 0
+  }
   const [t, b] = [n(top), n(bottom)]
   const row: Row = []
   for (let i = 0; i < cells; i++) {
@@ -164,7 +168,8 @@ export function parseGit(out: string): string {
   return ` [${head}${isDirty ? '*' : ''}${ab}]`
 }
 
-const READS = new Set(['Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch'])
+// Every tool but a read may change the repo.
+const MAY_WRITE = /^(?!(?:Read|Grep|Glob|WebFetch|WebSearch)$)/
 
 // Module state: a reload starts it over, which only costs one git run.
 let isDirty = true
@@ -209,7 +214,10 @@ async function loadFacts($: Engine, isForced: boolean) {
     // Failing, the line still draws: the model id, and the model's window.
     const b = await $.session.usage({ breakdown: 'summary' }).then(u => u.context.breakdown, () => undefined)
     isStale = b === undefined
-    if (b) factsDelay = 5000
+    if (b) {
+      factsDelay = 5000
+      factsRetryAt = 0
+    }
     model = b?.modelLabel ?? model
     window = b?.rawMaxTokens ?? window
   }
@@ -225,21 +233,28 @@ async function loadFacts($: Engine, isForced: boolean) {
   })
 }
 
-async function refreshGit($: Engine, cwd: string, t: number) {
+async function refreshGit($: Engine, cwd: string) {
   if (isRunning) return
   isRunning = true
   isDirty = false
+  // Timed out or failed to start: retried, though not every tick.
+  const retry = async () => {
+    isDirty = true
+    gitRetryAt = (await $.clock.now()) + 5000
+  }
   try {
     // Retried while not a repo: a tool may run `git init`.
     if (cwd !== gitCwd || !gitDir) {
       const argv = ['git', 'rev-parse', '--absolute-git-dir', '--path-format=absolute', '--git-common-dir']
-      const r = await $.process.run(argv, { cwd }).catch(() => undefined)
+      const r = await $.process.run(argv, { cwd, timeoutMs: 10_000 }).catch(() => undefined)
       const dirs = r?.exitCode === 0 ? r.stdout.trim().split('\n') : []
       gitCwd = cwd
       gitDir = dirs[0] ?? ''
       commonDir = dirs[1] ?? gitDir
       upstream = ''
       stamps = ''
+      // Not known to be no repo: the branch shown stays.
+      if (!r) return await retry()
     }
     let text = ''
     if (gitDir) {
@@ -250,12 +265,7 @@ async function refreshGit($: Engine, cwd: string, t: number) {
           { cwd, timeoutMs: 10_000 },
         )
         .catch(() => undefined)
-      // Timed out or failed to start: retried, though not every tick.
-      if (!r) {
-        isDirty = true
-        gitRetryAt = t + 5000
-        return
-      }
+      if (!r) return await retry()
       if (r.exitCode === 0) {
         text = parseGit(r.stdout)
         upstream = /^# branch\.upstream (.+)$/m.exec(r.stdout)?.[1] ?? ''
@@ -293,7 +303,7 @@ async function tick($: Engine) {
     if (stamps) isDirty = true
     stamps = s
   }
-  if ((isDirty && t >= gitRetryAt) || cwd !== gitCwd) await refreshGit($, cwd, t)
+  if ((isDirty && t >= gitRetryAt) || cwd !== gitCwd) await refreshGit($, cwd)
 }
 
 const TTL_MS = { '5m': 300_000, '1h': 3_600_000 } as const
@@ -311,8 +321,16 @@ let viewed: string | undefined
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     if (e.isInteractive) {
+      // A stalled tick is not stacked on.
+      let isTicking = false
       $.clock.every(1000, () => {
-        tick($).catch(() => {})
+        if (isTicking) return
+        isTicking = true
+        tick($)
+          .catch(() => {})
+          .finally(() => {
+            isTicking = false
+          })
       })
       // Not awaited: the first prompt would wait on the breakdown.
       refreshFacts($, true).catch(() => {})
@@ -320,12 +338,12 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // After each tool but a read, even an interrupted one.
-  on('tool.call', async ($, e, next) => {
+  // Matched, not filtered: a hook that hears WebFetch or WebSearch keeps them in the foreground.
+  on('tool.call', { tool: MAY_WRITE }, async ($, e, next) => {
     try {
       return await next(e)
     } finally {
-      if (!READS.has(e.tool)) isDirty = true
+      isDirty = true
     }
   })
 
@@ -374,7 +392,9 @@ export const register: Register = on => {
       // Viewing a subagent, its cache: the prompt's next Enter goes to it. None shown where main has none.
       const isAgent = viewed !== undefined && usage.promptCache !== undefined
       const agents = isAgent ? await $.agent.list().catch(() => []) : []
-      const promptCache = isAgent ? cacheOf(agents.find(a => a.id === viewed)?.lastRequest, t) : usage.promptCache
+      const agent = agents.find(a => a.id === viewed)
+      // An agent not listed has no known cache: none is drawn, not a cold one.
+      const promptCache = !isAgent ? usage.promptCache : agent && cacheOf(agent.lastRequest, t)
       const rows = layout({
         now: t,
         home: f.home,
