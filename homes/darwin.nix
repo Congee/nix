@@ -1,7 +1,7 @@
 { config, pkgs, lib, ... } @ inputs:
 
 let
-  ln = config.lib.file.mkOutOfStoreSymlink;
+  ln = import ./ln.nix { inherit config lib; };
   nur = pkgs.nur.repos.congee;
 
   # Reclaims disk in the shape of `nh clean all --ask`; the site table lives in the script.

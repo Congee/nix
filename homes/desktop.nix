@@ -1,7 +1,7 @@
 { config, pkgs, lib, ... }:
 
 let
-  ln = config.lib.file.mkOutOfStoreSymlink;
+  ln = import ./ln.nix { inherit config lib; };
   nur = pkgs.nur.repos.congee;
 in
 {

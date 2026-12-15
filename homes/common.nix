@@ -1,7 +1,7 @@
 { config, pkgs, lib, nixpkgs, username, ... }:
 
 let
-  ln = config.lib.file.mkOutOfStoreSymlink;
+  ln = import ./ln.nix { inherit config lib; };
   nur = pkgs.nur.repos.congee;
 
   # The stock lua grammar can't parse the v2.1 syntax extensions, and one ERROR
@@ -483,9 +483,7 @@ in
   # site/ outranks the parser nvim bundles; `lua` is left out of
   # _G.treesitter_ft_mod, so :TSUpdate never overwrites this.
   xdg.dataFile."nvim/site/parser/lua.so".source = "${treeSitterLuaExt}/parser";
-  home.activation.nvim = lib.hm.dag.entryAfter ["writeBoundary"] ''
-    run ln -sf ${config.home.homeDirectory}/.nix/config/nvim ${config.xdg.configHome}/nvim;
-  '';
+  xdg.configFile."nvim".source = ln ../config/nvim;
 
   programs.bat.enable = true;
   programs.bat.config = {
