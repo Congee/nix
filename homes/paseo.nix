@@ -1,11 +1,14 @@
 # Paseo: pi from the phone or a browser, over Tailscale.
-# Once: `paseo daemon set-password`, then `systemctl --user restart paseo`.
+# Once: `paseo daemon set-password`, then `systemctl --user restart paseo`, which also loads
+# the Pi (live) plugin; a running daemon only reloads it once it has loaded it.
 { config, pkgs, lib, ... }:
 
 let
   paseo = pkgs.llm-agents.paseo;
   port = "6767";
   configFile = "${config.home.homeDirectory}/.paseo/config.json";
+  # A fixed path, so the daemon's config entry stays put as the code changes.
+  piLive = "${config.xdg.dataHome}/paseo/plugins/pi-live";
   # Localhost, plus the Tailscale address once Tailscale is up, looked up to keep it out of this repo.
   start = pkgs.writeShellScript "paseo-daemon" ''
     listen=127.0.0.1:${port}
@@ -23,6 +26,16 @@ let
 in
 {
   home.packages = [ paseo ];
+
+  # Pi (live): the pi running in a terminal, joined after /rc there (homes/pi.nix).
+  xdg.dataFile."paseo/plugins/pi-live" = {
+    source = ../config/paseo/pi-live;
+    onChange = ''
+      if ${pkgs.systemd}/bin/systemctl --user -q is-active paseo; then
+        ${lib.getExe paseo} plugin reload pi-live || true
+      fi
+    '';
+  };
 
   systemd.user.services.paseo = {
     Unit = {
@@ -52,6 +65,9 @@ in
           hostnames = [ "blackbox" ];
         };
         features.webUi.enabled = true;
+        # Plugins run unsandboxed in the daemon; this is the only one.
+        pluginsEnabled = true;
+        plugins.pi-live = { source = "directory"; path = piLive; enabled = true; };
         agents = {
           # Releasing an idle pi would stop its background jobs, such as a training run.
           idleRuntimeCleanup = false;

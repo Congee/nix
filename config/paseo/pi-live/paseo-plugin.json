@@ -1,0 +1,7 @@
+{
+  "id": "pi-live",
+  "name": "Pi (live)",
+  "requirements": {
+    "paseo": ">=0.21.3"
+  }
+}

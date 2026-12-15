@@ -43,6 +43,8 @@ in
   };
   # Footer ported from the Claude statusline.
   home.file."${piDir}/extensions/statusline".source = ../config/pi/statusline;
+  # /rc: the session, live in Paseo (homes/paseo.nix).
+  home.file."${piDir}/extensions/rc".source = ../config/pi/rc;
   # Bundled subagent extension, agents and prompts.
   home.file."${piDir}/extensions/subagent".source = piSubagent;
   home.file."${piDir}/prompts" = { source = "${piSubagent}/prompts"; recursive = true; };
