@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { CACHE_ICON, CONTEXT_ICON, cacheRate, credits, fmt, layout, paint, parseGit, shortPath, thinkingLabel, threshold } from './core.ts'
+import { CACHE_ICON, CONTEXT_ICON, cacheRate, credits, fmt, layout, paint, parseGit, shortPath, status, thinkingLabel, threshold } from './core.ts'
 
 test('formats tokens as the Claude statusline does', () => {
   expect([999, 1234, 12_000, 99_960, 123_456, 999_499, 999_600, 1_250_000].map(fmt)).toEqual([
@@ -59,7 +59,7 @@ const VIEW = {
   balance: 'deepseek USD 4.20',
   cacheRate: 0.973,
   context: { tokens: 250_000, window: 400_000 },
-  statuses: ['AM ● a:3 d:0'],
+  statuses: [{ text: 'auto mode' }, { text: 'rc', color: 'green' }],
 }
 
 test('lays out three lines', () => {
@@ -67,11 +67,18 @@ test('lays out three lines', () => {
   expect(rows.map(r => r.map(s => s.text).join(''))).toEqual([
     '~/.nix [master*]',
     `DeepSeek V4 Flash · High $4.20 left ${CACHE_ICON} 97% ${CONTEXT_ICON} 250k/400k`,
-    'AM ● a:3 d:0',
+    'auto mode rc',
   ])
   expect(rows[1]?.map(s => s.color)).toEqual([
     'gray', undefined, undefined, undefined, 'green', undefined, 'yellow', 'white', 'gray',
   ])
+})
+
+test('auto mode drops its counters; rc is green', () => {
+  expect(status('pi-automode', '\x1b[36mAM ● a:859 d:2 ca:810 cd:2\x1b[39m')).toEqual({ text: 'auto mode' })
+  expect(status('pi-automode', 'AM ○ a:0 d:0')).toEqual({ text: 'auto mode off', color: 'gray' })
+  expect(status('rc', 'rc')).toEqual({ text: 'rc', color: 'green' })
+  expect(status('todo', '2/5')).toEqual({ text: '2/5' })
 })
 
 test('context colors by the threshold, and shows ? after a compaction', () => {

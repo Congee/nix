@@ -15,7 +15,7 @@ export type View = {
   cacheRate?: number
   // Null right after a compaction, until the next response.
   context?: { tokens: number | null; window: number }
-  statuses: string[]
+  statuses: Seg[]
 }
 
 // nf-oct-cache, nf-fa-database
@@ -97,6 +97,17 @@ export function credits(status: string): string {
   return `${amounts.map(a => `${SYMBOL[a![1]!]}${a![2]}`).join(' · ')} left`
 }
 
+// Other extensions' statuses, by key: auto mode without its counters, rc in green.
+export function status(key: string, text: string): Seg {
+  if (key === 'pi-automode') {
+    const plain = text.replace(/\x1b\[[0-9;]*m/g, '')
+    if (plain.startsWith('AM ●')) return { text: 'auto mode' }
+    if (plain.startsWith('AM ○')) return { text: 'auto mode off', color: 'gray' }
+  }
+  if (key === 'rc') return { text, color: 'green' }
+  return { text }
+}
+
 export function layout(v: View): Row[] {
   const line1: Row = [{ text: shortPath(v.cwd, v.home), color: 'cyan' }]
   if (v.git) line1.push({ text: v.git, color: 'yellow' })
@@ -128,7 +139,7 @@ export function layout(v: View): Row[] {
   const line2 = items.flatMap((it, i) => (i ? [{ text: ' ' }, ...it] : it))
   if (line2.length) rows.push(line2)
   // Replacing pi's footer hides other extensions' statuses unless drawn here.
-  if (v.statuses.length) rows.push([{ text: v.statuses.join(' ') }])
+  if (v.statuses.length) rows.push(v.statuses.flatMap((s, i) => (i ? [{ text: ' ' }, s] : [s])))
   return rows
 }
 

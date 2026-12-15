@@ -6,7 +6,7 @@ import { homedir } from 'node:os'
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
 import { truncateToWidth } from '@earendil-works/pi-tui'
 
-import { cacheRate, layout, paint, parseGit, thinkingLabel, threshold } from './core.ts'
+import { cacheRate, layout, paint, parseGit, status, thinkingLabel, threshold } from './core.ts'
 
 // Every tool but a read may change the repo.
 const READS = new Set(['read', 'grep', 'find', 'ls'])
@@ -173,7 +173,7 @@ export default function (pi: ExtensionAPI) {
                       window: threshold(pi.getSettings().compaction, `${m.provider}/${m.id}`, window),
                     }
                   : undefined,
-              statuses: [...statuses].sort(([a], [b]) => a.localeCompare(b)).map(([, t]) => clean(t)),
+              statuses: [...statuses].sort(([a], [b]) => a.localeCompare(b)).map(([k, t]) => status(k, clean(t))),
             })
             return rows.map(row => truncateToWidth(paint(row), width))
           } catch {
