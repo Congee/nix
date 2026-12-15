@@ -87,6 +87,16 @@ export function cacheRate(u: { input: number; cacheRead: number; cacheWrite: num
   return prompt > 0 ? u.cacheRead / prompt : undefined
 }
 
+const SYMBOL: Record<string, string> = { USD: '$', CNY: '¥' }
+
+// pi-usage's DeepSeek balance, `deepseek CNY 110.00 · USD 20.00`, as what is left; other text as is.
+export function credits(status: string): string {
+  if (!status.startsWith('deepseek ')) return status
+  const amounts = status.slice('deepseek '.length).split(' · ').map(a => /^(USD|CNY) (-?\d+(?:\.\d+)?)$/.exec(a))
+  if (!amounts.every(a => a)) return status
+  return `${amounts.map(a => `${SYMBOL[a![1]!]}${a![2]}`).join(' · ')} left`
+}
+
 export function layout(v: View): Row[] {
   const line1: Row = [{ text: shortPath(v.cwd, v.home), color: 'cyan' }]
   if (v.git) line1.push({ text: v.git, color: 'yellow' })
@@ -94,11 +104,12 @@ export function layout(v: View): Row[] {
   const items: Row[] = []
   if (v.model) items.push([{ text: v.thinking ? `${v.model} · ${v.thinking}` : v.model, color: 'gray' }])
   // Where Claude's line has the plan limits: pi-usage's balance or quota.
-  if (v.balance) items.push([{ text: v.balance }])
+  if (v.balance) items.push([{ text: credits(v.balance) }])
 
   // DeepSeek states no cache lifetime to count down, so the hit rate stands in.
   if (v.cacheRate !== undefined) {
-    const p = Math.round(v.cacheRate * 100)
+    // Rounded down: 100% only when nothing missed. The epsilon keeps 0.29 * 100 = 28.999… at 29.
+    const p = Math.floor(v.cacheRate * 100 + 1e-9)
     items.push([{ text: `${CACHE_ICON} ${p}%`, color: p >= 90 ? 'green' : p >= 50 ? 'yellow' : 'red' }])
   }
 

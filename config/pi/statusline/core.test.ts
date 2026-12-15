@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { CACHE_ICON, CONTEXT_ICON, cacheRate, fmt, layout, paint, parseGit, shortPath, thinkingLabel, threshold } from './core.ts'
+import { CACHE_ICON, CONTEXT_ICON, cacheRate, credits, fmt, layout, paint, parseGit, shortPath, thinkingLabel, threshold } from './core.ts'
 
 test('formats tokens as the Claude statusline does', () => {
   expect([999, 1234, 12_000, 99_960, 123_456, 999_499, 999_600, 1_250_000].map(fmt)).toEqual([
@@ -43,6 +43,13 @@ test('the hit rate is of the whole prompt, and none without one', () => {
   expect(cacheRate({ input: 0, cacheRead: 0, cacheWrite: 0 })).toBeUndefined()
 })
 
+test('a DeepSeek balance reads as what is left; other text as is', () => {
+  expect(credits('deepseek USD 5.47')).toBe('$5.47 left')
+  expect(credits('deepseek CNY 110.00 · USD 20.00')).toBe('¥110.00 · $20.00 left')
+  expect(credits('deepseek API unavailable')).toBe('deepseek API unavailable')
+  expect(credits('codex 5h:80% · weekly:60%')).toBe('codex 5h:80% · weekly:60%')
+})
+
 const VIEW = {
   home: '/Users/me',
   cwd: '/Users/me/.nix',
@@ -59,7 +66,7 @@ test('lays out three lines', () => {
   const rows = layout(VIEW)
   expect(rows.map(r => r.map(s => s.text).join(''))).toEqual([
     '~/.nix [master*]',
-    `DeepSeek V4 Flash · High deepseek USD 4.20 ${CACHE_ICON} 97% ${CONTEXT_ICON} 250k/400k`,
+    `DeepSeek V4 Flash · High $4.20 left ${CACHE_ICON} 97% ${CONTEXT_ICON} 250k/400k`,
     'AM ● a:3 d:0',
   ])
   expect(rows[1]?.map(s => s.color)).toEqual([
@@ -77,6 +84,13 @@ test('context colors by the threshold, and shows ? after a compaction', () => {
 test('a fresh session draws only what it knows', () => {
   const rows = layout({ home: '/Users/me', cwd: '/tmp', git: '', model: 'm', statuses: [] })
   expect(rows.map(r => r.map(s => s.text).join(''))).toEqual(['/tmp', 'm'])
+})
+
+test('the hit rate shows 100% only when nothing missed', () => {
+  const hit = (cacheRate: number) => layout({ ...VIEW, cacheRate })[1]?.find(s => s.text.startsWith(CACHE_ICON))?.text
+  expect(hit(0.998)).toBe(`${CACHE_ICON} 99%`)
+  expect([29 / 100, 57 / 100, 29 / 50].map(hit)).toEqual([`${CACHE_ICON} 29%`, `${CACHE_ICON} 57%`, `${CACHE_ICON} 58%`])
+  expect(hit(1)).toBe(`${CACHE_ICON} 100%`)
 })
 
 test('paints with terminal colors', () => {
