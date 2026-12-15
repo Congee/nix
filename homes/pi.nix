@@ -37,6 +37,7 @@ in
         "npm:@nicknisi/secondlook" # /review
         "npm:pi-background" # bg_run; bash past 2 min moves to background
         "npm:@narumitw/pi-usage" # /usage: the current provider's balance or quota
+        "npm:@juicesharp/rpiv-todo" # task list above the input box; /todos
       ];
     };
   };
@@ -63,6 +64,8 @@ in
       ''subagent(*"agentScope":"project"*)''
       ''subagent(*"agentScope":"both"*)''
     ];
+    # The task list only touches the session; no classifier call per update.
+    permissions.allow = [ "todo" ];
   };
   # Auto mode's hard-deny list only parses `bash`; apply it to bg_run, failing closed.
   home.file."${piDir}/extensions/bg-run-hard-deny/index.ts".text = ''
