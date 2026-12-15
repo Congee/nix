@@ -41,7 +41,8 @@ in
         "npm:pi-web-access" # web_search, fetch_content
       ];
     };
-    # ctrl+p/ctrl+n move up and down; no model cycling (/model instead).
+    # ctrl+p/ctrl+n move up and down, alt+p/alt+n jump between my prompts (in pickers, they
+    # take over what ctrl+p/ctrl+n did); no model cycling (/model instead).
     keybindings = {
       "tui.editor.cursorUp" = [ "up" "ctrl+p" ];
       "tui.editor.cursorDown" = [ "down" "ctrl+n" ];
@@ -52,12 +53,16 @@ in
       "app.session.togglePath" = "alt+p";
       "app.session.toggleNamedFilter" = "alt+n";
       "app.models.toggleProvider" = "alt+p";
+      "tui.altScreen.previousPrompt" = [ "ctrl+shift+up" "alt+p" ];
+      "tui.altScreen.nextPrompt" = [ "ctrl+shift+down" "alt+n" ];
     };
   };
   # Footer ported from the Claude statusline.
   home.file."${piDir}/extensions/statusline".source = ../config/pi/statusline;
   # /rc: the session, live in Paseo (homes/paseo.nix).
   home.file."${piDir}/extensions/rc".source = ../config/pi/rc;
+  # alt+p/alt+n stop at what I typed: my messages, /skill: and ! commands.
+  home.file."${piDir}/extensions/prompt-jump".source = ../config/pi/prompt-jump;
   # Bundled subagent extension, agents and prompts.
   home.file."${piDir}/extensions/subagent".source = piSubagent;
   home.file."${piDir}/prompts" = { source = "${piSubagent}/prompts"; recursive = true; };
