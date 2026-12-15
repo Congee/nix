@@ -2,20 +2,22 @@
 
 let
   ln = config.lib.file.mkOutOfStoreSymlink;
-
 in
 {
   imports = [ ./paseo.nix ];
 
   home.enableNixpkgsReleaseCheck = false;
+
   home.packages = with pkgs; [
 
     # wayland
     quickshell  # top bar, config/quickshell
+    wayland-utils
     wayfire
     wayfirePlugins.wcm  # wayfire config manager
     swaynotificationcenter  # notifacation daemon
     gtk-layer-shell
+    wtype wlrctl
     aml  # vnc server
     wev  # like xev to show keyboard events
     pamixer  # pamixer to control volume
@@ -55,9 +57,12 @@ in
     # losslesscut-bin
     sqlite
 
+    virtualgl # glxinfo
+
     nerdctl
     buildkit
     pinentry-gnome3
+    (lib.lowPrio pinentry-curses)  # bin/pinentry stays gnome3
     wl-clipboard
     # goldendict-ng
     evolution
