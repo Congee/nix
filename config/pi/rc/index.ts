@@ -1,6 +1,7 @@
 // /rc: this session, live in Paseo, where the Pi (live) plugin (config/paseo/pi-live) joins it
 // through a socket only this user can open. Run it again to stop.
 // The socket speaks the plugin's protocol, server/protocol.ts there; change both together.
+// It comes back after /reload, and Paseo rejoins by itself.
 import { mkdir, rm } from 'node:fs/promises'
 import { createConnection, createServer, type Server, type Socket } from 'node:net'
 import { join } from 'node:path'
@@ -16,6 +17,8 @@ type Request =
   | { t: 'thinking'; id: number; level: string }
   | { t: 'rewind'; id: number; timestamp: number }
 
+// The session /rc served when /reload ran, for the reloaded copy of this extension.
+const RELOADED = Symbol.for('pi-rc.reloaded')
 const LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 // Streamed text and tool output go out at most this often.
 const THROTTLE_MS = 150
@@ -256,9 +259,50 @@ export default function (pi: ExtensionAPI) {
     partialTools.clear()
   }
 
+  // This session's page in Paseo's web app, over the tailnet. Found by the label /rc imports it with.
+  async function link(c: ExtensionCommandContext): Promise<string> {
+    const json = async (args: string[]) => {
+      const r = await pi.exec('paseo', [...args, '--json'], { timeout: 10_000 })
+      if (r.code !== 0) throw new Error(`${r.stdout}\n${r.stderr}`.trim().split('\n').pop())
+      return JSON.parse(r.stdout)
+    }
+    const [agents, status] = await Promise.all([
+      json(['ls', '-g', '--label', `pi-session=${c.sessionManager.getSessionId()}`]),
+      json(['status']),
+    ])
+    const agent = (agents as { id: string }[])[0]?.id
+    if (!agent) throw new Error('Paseo has no agent for this session')
+    const port = String(status.listen).split(':').pop()
+    return `http://${status.hostname}:${port}/h/${encodeURIComponent(status.serverId)}/agent/${encodeURIComponent(agent)}`
+  }
+
+  async function showLink(c: ExtensionCommandContext, prefix: string) {
+    try {
+      c.ui.notify(`${prefix}: ${await link(c)}`, 'info')
+    } catch (error) {
+      c.ui.notify(`${prefix}, but there is no link: ${errorMessage(error)}`, 'warning')
+    }
+  }
+
   pi.registerCommand('rc', {
-    description: 'Continue this session from Paseo; run again to stop',
-    handler: async (_args, c) => {
+    description: 'Continue this session from Paseo; /rc link shows its link; run again to stop',
+    handler: async (args, c) => {
+      // Sent by this extension's reloaded copy, below.
+      if (args.trim() === 'resume') {
+        if (server) return
+        try {
+          await start(c)
+          c.ui.setStatus('rc', 'rc')
+        } catch (error) {
+          c.ui.notify(`Remote control did not come back after /reload: ${errorMessage(error)}`, 'warning')
+        }
+        return
+      }
+      if (args.trim() === 'link') {
+        if (server) await showLink(c, 'Remote control is on')
+        else c.ui.notify('Remote control is off; /rc turns it on', 'info')
+        return
+      }
       if (server) {
         stop()
         c.ui.notify('Remote control is off', 'info')
@@ -271,14 +315,17 @@ export default function (pi: ExtensionAPI) {
         return
       }
       c.ui.setStatus('rc', 'rc')
+      const session = c.sessionManager.getSessionId()
       // The same JSON the plugin keeps as this session's persistence.
-      const handle = `plugin:${JSON.stringify({ version: 1, data: { session: c.sessionManager.getSessionId() } })}`
-      const r = await pi.exec('paseo', ['import', handle, '--provider', 'pi-live', '--cwd', c.sessionManager.getCwd(), '--json'], {
-        timeout: 60_000,
-      })
+      const handle = `plugin:${JSON.stringify({ version: 1, data: { session } })}`
+      const r = await pi.exec(
+        'paseo',
+        ['import', handle, '--provider', 'pi-live', '--cwd', c.sessionManager.getCwd(), '--label', `pi-session=${session}`, '--json'],
+        { timeout: 60_000 },
+      )
       const output = `${r.stdout}\n${r.stderr}`.trim()
       // Already imported: the agent there rejoins by itself.
-      if (r.code === 0 || output.includes('already imported')) c.ui.notify('Remote control is on: this session is in Paseo', 'info')
+      if (r.code === 0 || output.includes('already imported')) await showLink(c, 'Remote control is on')
       else c.ui.notify(`Remote control is on, but Paseo did not add this session: ${output.split('\n').pop()}`, 'warning')
     },
   })
@@ -368,8 +415,19 @@ export default function (pi: ExtensionAPI) {
   pi.on('session_tree', () => {
     if (server && !rewinding) send({ type: 'tree' })
   })
-  // Quit, /new, /resume, /fork or /reload: Paseo shows pi as gone until /rc in the next one.
-  pi.on('session_shutdown', () => {
-    if (server) stop()
+  // Quit, /new, /resume or /fork: Paseo shows pi as gone until /rc in the next one.
+  pi.on('session_shutdown', event => {
+    if (!server) return
+    if (event.reason === 'reload' && ctx) (globalThis as Record<symbol, unknown>)[RELOADED] = ctx.sessionManager.getSessionId()
+    stop()
+  })
+  // Only a command gets the context /rc needs, as for rewinding; once the reload is done, run one.
+  pi.on('session_start', (event, c) => {
+    const g = globalThis as Record<symbol, unknown>
+    const session = g[RELOADED]
+    delete g[RELOADED]
+    if (event.reason === 'reload' && session === c.sessionManager.getSessionId()) {
+      setTimeout(() => pi.sendUserMessage('/rc resume', { expandPromptTemplates: true }), 0)
+    }
   })
 }
