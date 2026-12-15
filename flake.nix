@@ -5,7 +5,7 @@
     nur.url                             = "github:nix-community/NUR";
     nur.inputs.nixpkgs.follows          = "nixpkgs";
     nixpkgs.url                         = "github:NixOS/nixpkgs/nixos-unstable";
-    nixos.url                           = "github:NixOS/nixpkgs/nixos-26.05";
+    nixos.url                           = "github:NixOS/nixpkgs/nixos-26.11";
     wayland.url                         = "github:nix-community/nixpkgs-wayland";
     # nixpkgs 1.6.0 panics on Esc; drop once nixpkgs has >= 1.7.1
     wayshot.url                         = "github:waycrate/wayshot/v1.7.1-wayshot";

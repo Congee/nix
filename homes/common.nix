@@ -270,7 +270,6 @@ in
 
     act # run github actions locally
 
-    tmate
     tmux
     tmuxinator
     zsh-forgit # for completions

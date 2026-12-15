@@ -157,8 +157,8 @@ in
   services.greetd.enable = true;
   services.greetd.settings = {
     default_session = {
-      # command = ''${pkgs.greetd.greetd}/bin/agreety --cmd "wayfire >/tmp/wayfire.out 2>/tmp/wayfire.err"'';
-      command = ''${pkgs.greetd.greetd}/bin/agreety --cmd "zsh --login"'';
+      # command = ''${pkgs.greetd}/bin/agreety --cmd "wayfire >/tmp/wayfire.out 2>/tmp/wayfire.err"'';
+      command = ''${pkgs.greetd}/bin/agreety --cmd "zsh --login"'';
     };
   };
 

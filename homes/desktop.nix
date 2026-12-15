@@ -28,7 +28,7 @@ in
     wf-recorder
     nautilus
     zenity  # --color-selection
-    kanshi  # display configuration tool
+    unstable.kanshi  # nixpkgs-wayland pin needs dropped libvarlink
     tuigreet  # display/login manager (moved out of greetd.* in newer nixpkgs)
     handlr xdg-utils  # xdg-open
     xvfb-run
