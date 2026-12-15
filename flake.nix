@@ -25,6 +25,10 @@
     llm-agents.url                      = "github:numtide/llm-agents.nix";
     llm-agents.inputs.nixpkgs.follows   = "nixpkgs";
 
+    # qingjian input method, unmerged in my NUR; use nur.repos.congee.qingjian once it lands
+    qingjian.url                        = "github:Congee/nur/feat/qingjian";
+    qingjian.flake                      = false;
+
     angrr.url                           = "github:linyinfeng/angrr";
     angrr.inputs.nixpkgs.follows        = "nixpkgs";
 
@@ -73,6 +77,7 @@
               inputs.wayshot.overlays.default
               # Built from source: skip the unused AVIF (rav1e) / JPEG-XL encoders
               (_: prev: { wayshot = prev.wayshot.override { avifSupport = false; jxlSupport = false; }; })
+              (final: _: { qingjian = final.callPackage "${inputs.qingjian}/pkgs/qingjian" { }; })
               (import ./overlays/wayfire.nix)
               inputs.neovim-nightly.overlays.default
               inputs.llm-agents.overlays.shared-nixpkgs
