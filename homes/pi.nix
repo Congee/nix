@@ -40,6 +40,18 @@ in
         "npm:@juicesharp/rpiv-todo" # task list above the input box; /todos
       ];
     };
+    # ctrl+p/ctrl+n move up and down; no model cycling (/model instead).
+    keybindings = {
+      "tui.editor.cursorUp" = [ "up" "ctrl+p" ];
+      "tui.editor.cursorDown" = [ "down" "ctrl+n" ];
+      "tui.select.up" = [ "up" "ctrl+p" ];
+      "tui.select.down" = [ "down" "ctrl+n" ];
+      "app.model.cycleForward" = [ ];
+      "app.model.cycleBackward" = [ ];
+      "app.session.togglePath" = "alt+p";
+      "app.session.toggleNamedFilter" = "alt+n";
+      "app.models.toggleProvider" = "alt+p";
+    };
   };
   # Footer ported from the Claude statusline.
   home.file."${piDir}/extensions/statusline".source = ../config/pi/statusline;
