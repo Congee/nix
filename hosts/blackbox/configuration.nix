@@ -127,6 +127,7 @@ in
   xdg.portal.config.common.default = "*";
   xdg.portal.extraPortals = [
     pkgs.xdg-desktop-portal-gtk  # gtk apps need it anyway?
+    pkgs.xdg-desktop-portal-luminous
   ];
 
   services.avahi.enable = true;
@@ -167,6 +168,7 @@ in
   services.fstrim.enable = true;
 
   services.gnome.gnome-keyring.enable = true;
+  services.gnome.at-spi2-core.enable = true;
   security.pam.services.greetd.enableGnomeKeyring = true;
   security.pam.services.greetd.sshAgentAuth = true;
   security.pam.sshAgentAuth.enable = true;

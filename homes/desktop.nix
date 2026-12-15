@@ -179,6 +179,7 @@ in
   };
 
   programs.chromium.enable = true;
+  programs.chromium.package = pkgs.ungoogled-chromium;
   programs.chromium.extensions = [
     { id = "cjpalhdlnbpafiamejdnhcphjbkeiagm"; } # ublock origin
     { id = "laankejkbhbdhmipfmgcngdelahlfoji"; }  # stayfocused
@@ -208,6 +209,7 @@ in
   };
 
   gtk.enable = true;
+  gtk.colorScheme = "dark";
   gtk.font.name = "Noto Sans";
   gtk.font.package = pkgs.noto-fonts;
   gtk.theme.name = "Dracula";
@@ -216,7 +218,6 @@ in
   gtk.iconTheme.name = "Papirus-Dark-Maia";  # Candy and Tela also look good
   gtk.iconTheme.package = pkgs.papirus-maia-icon-theme;
   gtk.gtk3.extraConfig = {
-    gtk-application-prefer-dark-theme = true;
     gtk-key-theme-name    = "Emacs";
     gtk-icon-theme-name   = "Papirus-Dark-Maia";
     gtk-cursor-theme-name = "capitaine-cursors";
