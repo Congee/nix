@@ -2,6 +2,7 @@
 
 let
   ln = config.lib.file.mkOutOfStoreSymlink;
+  nur = pkgs.nur.repos.congee;
 in
 {
   imports = [ ./paseo.nix ];
@@ -80,7 +81,7 @@ in
     charles
     zoom-us
     mpv
-    qingjian  # qingjian-settings app; the IME itself is a fcitx5 addon below
+    nur.qingjian  # qingjian-settings app; the IME itself is a fcitx5 addon below
     (writeShellScriptBin "whereami" ''${geoclue2}/libexec/geoclue-2.0/demos/where-am-i "$@"'')
 
     nerd-fonts.caskaydia-cove
@@ -102,13 +103,13 @@ in
     # rime-data # default for debugging
     fcitx5-rime
     fcitx5-nord
-    qingjian  # fcitx5 addon; needs the qingjian-server service below
+    nur.qingjian  # fcitx5 addon; needs the qingjian-server service below
   ];
   # Engine for the qingjian addon. Config: ~/.config/qingjian/config.toml
   systemd.user.services.qingjian-server = {
     Unit.Description = "Qingjian input method server";
     Unit.After = [ "graphical-session.target" ];
-    Service.ExecStart = lib.getExe pkgs.qingjian;
+    Service.ExecStart = lib.getExe nur.qingjian;
     Service.Restart = "on-failure";
     Service.RestartSec = 2;
     Install.WantedBy = [ "default.target" ];

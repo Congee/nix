@@ -428,23 +428,6 @@
         "type": "github"
       }
     },
-    "qingjian": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1794962186,
-        "narHash": "sha256-HtKERI7SPvpxJFwUX2AtW9b8icwqv7RSALdI22siiZc=",
-        "owner": "Congee",
-        "repo": "nur",
-        "rev": "f53b7a0775100233d863b761af2143618d1a3a74",
-        "type": "github"
-      },
-      "original": {
-        "owner": "Congee",
-        "ref": "feat/qingjian",
-        "repo": "nur",
-        "type": "github"
-      }
-    },
     "root": {
       "inputs": {
         "angrr": "angrr",
@@ -458,7 +441,6 @@
         "nixos": "nixos",
         "nixpkgs": "nixpkgs_2",
         "nur": "nur",
-        "qingjian": "qingjian",
         "stubs": "stubs",
         "wayland": "wayland",
         "wayshot": "wayshot"
