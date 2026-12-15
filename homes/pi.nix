@@ -38,6 +38,7 @@ in
         "npm:pi-background" # bg_run; bash past 2 min moves to background
         "npm:@narumitw/pi-usage" # /usage: the current provider's balance or quota
         "npm:@juicesharp/rpiv-todo" # task list above the input box; /todos
+        "npm:pi-web-access" # web_search, fetch_content
       ];
     };
     # ctrl+p/ctrl+n move up and down; no model cycling (/model instead).
@@ -80,6 +81,16 @@ in
     ];
     # The task list only touches the session; no classifier call per update.
     permissions.allow = [ "todo" ];
+  };
+  # Search: free Exa, then DeepSeek's paid API, then DuckDuckGo (can bot-block the IP).
+  xdg.configFile."pi/web-search.json".text = builtins.toJSON {
+    searchRouting = {
+      providers = [ "exa" "deepseek" "duckduckgo" ];
+      fallbackOn = [ "quota" "transient" "network" "invalid-response" "empty" ];
+    };
+    deepseekApiKey = "!${lib.getExe pkgs.jq} -r .deepseek.key ${piDir}/auth.json";
+    # Only `web_enable` until the model needs the web tools.
+    toolExposure = "deferred";
   };
   # Auto mode's hard-deny list only parses `bash`; apply it to bg_run, failing closed.
   home.file."${piDir}/extensions/bg-run-hard-deny/index.ts".text = ''
